@@ -72,9 +72,9 @@ def render_markdown(text: str) -> str:
         inline_math_list.append(match.group(1).strip())
         return f"[[[INLINE_MATH_{idx}]]]"
 
-    # 1. 提取块级公式 $$ ... $$
+    # 1. 提取块级公式 $$...$$
     text = re.sub(r"\$\$\s*\n?(.*?)\n?\s*\$\$", save_block_math, text, flags=re.DOTALL)
-    # 2. 提取行内公式 $ ... $
+    # 2. 提取行内公式 $...$
     text = re.sub(r"(?<!\$)\$([^$\n]+?)\$(?!\$)", save_inline_math, text)
 
     # Markdown 编译
@@ -105,11 +105,16 @@ def render_markdown(text: str) -> str:
     html = re.sub(r'(<table>.*?</table>)', r'<div class="table-wrap">\1</div>', html, flags=re.DOTALL)
     return html
 
-def should_build_html(md_path: Path, html_path: Path) -> bool:
-    """检查是否需要重新生成 HTML 单页（目标不存在或 md 文件修改时间较新）"""
+def should_build_html(md_path: Path, html_path: Path, reg_json_path: Path | None = None) -> bool:
+    """检查是否需要重新生成 HTML 单页（目标不存在、md 或存证 JSON 修改时间较新）"""
     if not html_path.exists():
         return True
-    return md_path.stat().st_mtime > html_path.stat().st_mtime
+    html_mtime = html_path.stat().st_mtime
+    if md_path.stat().st_mtime > html_mtime:
+        return True
+    if reg_json_path and reg_json_path.exists() and reg_json_path.stat().st_mtime > html_mtime:
+        return True
+    return False
 
 # ==================== CSS 样式 ====================
 CSS_STYLE = """
@@ -526,7 +531,7 @@ def generate_paper_html(meta: dict, body_html: str, paper_id: str, currency_data
         coords = gyro_proj["coordinates"]
         prec_deg = gyro_proj["precession_angle_deg"]
         gyro_str = f"<br/>🌀 <strong>Gyroscopic Vector</strong>: <code>({coords['x']}, {coords['y']}, {coords['z']})</code> | Precession: <code>{prec_deg}°</code>"
-    except Exception as e:
+    except Exception:
         pass
 
     anchor_html = f"""
@@ -595,276 +600,4 @@ def generate_paper_html(meta: dict, body_html: str, paper_id: str, currency_data
         <div class="citation-format-selector">
             <button class="format-btn active" data-format="apa">APA</button>
             <button class="format-btn" data-format="mla">MLA</button>
-            <button class="format-btn" data-format="chicago">Chicago</button>
-            <button class="format-btn" data-format="bibtex">BibTeX</button>
-        </div>
-        <div class="citation-display" id="citationDisplay">
-            <span class="citation-text" id="citationText"></span>
-            <button class="copy-btn" id="copyCitationBtn">📋 Copy</button>
-        </div>
-    </div>
-
-    <footer class="site-footer">
-        © {datetime.date.today().year} {authors_str} | Independent theoretical physicist | Self-Preprint Decentralized Academic Archive
-    </footer>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {{
-    const citationData = {citation_json};
-    const toggle = document.querySelector('.citation-toggle');
-    const panel = document.getElementById('citationPanel');
-    const textDisplay = document.getElementById('citationText');
-    const copyBtn = document.getElementById('copyCitationBtn');
-    let currentFormat = 'apa';
-
-    if (toggle && panel) {{
-        toggle.addEventListener('click', function() {{
-            this.classList.toggle('open');
-            panel.classList.toggle('open');
-            if (panel.classList.contains('open')) {{
-                updateCitation('apa');
-            }}
-        }});
-    }}
-
-    document.querySelectorAll('.format-btn').forEach(function(btn) {{
-        btn.addEventListener('click', function() {{
-            document.querySelectorAll('.format-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            currentFormat = this.getAttribute('data-format');
-            updateCitation(currentFormat);
-        }});
-    }});
-
-    function updateCitation(format) {{
-        let text = citationData[format] || 'Citation not available';
-        if (format === 'bibtex') {{
-            textDisplay.className = 'citation-text bibtex-display';
-            textDisplay.textContent = text;
-        }} else {{
-            textDisplay.className = 'citation-text';
-            textDisplay.textContent = text;
-        }}
-        copyBtn.textContent = '📋 Copy';
-        copyBtn.classList.remove('copied');
-    }}
-
-    if (copyBtn) {{
-        copyBtn.addEventListener('click', function() {{
-            const text = textDisplay.textContent;
-            navigator.clipboard.writeText(text).then(function() {{
-                copyBtn.textContent = '✅ Copied!';
-                copyBtn.classList.add('copied');
-                setTimeout(function() {{
-                    copyBtn.textContent = '📋 Copy';
-                    copyBtn.classList.remove('copied');
-                }}, 2000);
-            }}).catch(function() {{
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                copyBtn.textContent = '✅ Copied!';
-                setTimeout(function() {{
-                    copyBtn.textContent = '📋 Copy';
-                }}, 2000);
-            }});
-        }});
-    }}
-
-    updateCitation('apa');
-}});
-</script>
-
-<script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
-
-    document.addEventListener("DOMContentLoaded", async function () {{
-        const codeBlocks = document.querySelectorAll('pre code.language-mermaid, pre code.mermaid');
-        codeBlocks.forEach((codeBlock) => {{
-            const pre = codeBlock.parentElement;
-            const div = document.createElement('div');
-            div.className = 'mermaid';
-            div.textContent = codeBlock.textContent;
-            pre.replaceWith(div);
-        }});
-
-        mermaid.initialize({{ startOnLoad: false, theme: 'default', securityLevel: 'loose' }});
-        await mermaid.run();
-    }});
-</script>
-</body>
-</html>
-"""
-    return html_template
-
-# ==================== 首页生成 ====================
-def generate_index_html(papers: list) -> str:
-    """生成极简归档首页"""
-    papers_by_year = {}
-    for p in papers:
-        year = p["date"].split("-")[0] if "-" in p["date"] else "Archive"
-        papers_by_year.setdefault(year, []).append(p)
-
-    list_html = []
-    for year in sorted(papers_by_year.keys(), reverse=True):
-        list_html.append(f'<div class="archive-year">{year}</div>')
-        for p in papers_by_year[year]:
-            abstract_div = f'<div class="post-abstract">{p["abstract"]}</div>' if p.get("abstract") else ''
-            list_html.append(f"""
-            <div class="post-item">
-                <a class="post-title" href="preprints/{p['id']}.html">{p['title']}</a>
-                <span class="post-date">{p['date']}</span>
-            </div>
-            {abstract_div}
-            """)
-
-    archive_content = "\n".join(list_html)
-
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Academic Preprint Archives</title>
-    <style>{CSS_STYLE}</style>
-    {MATHJAX_SCRIPT}
-</head>
-<body>
-    <header class="site-header">
-        <h1>Self-Preprint Archive</h1>
-        <p style="color: var(--meta-color); margin: 0.2rem 0 0.8rem 0; font-size: 0.95rem;">
-            Decentralized, physically-anchored scientific preprints and research articles.
-        </p>
-        <nav>
-            <a href="index.html">Archives</a>
-            <a href="feed.xml">RSS Feed</a>
-            <a href="sitemap.xml">Sitemap</a>
-        </nav>
-    </header>
-
-    <main>
-        {archive_content if archive_content else '<p style="color:var(--meta-color);">No preprints published yet.</p>'}
-    </main>
-
-    <footer class="site-footer">
-         © {datetime.date.today().year} | Baoliin (Zaitian) Wu 伍宝林 Independent theoretical physicist | Powered by Self-Preprint Engine | Cryptographically Timestamped
-    </footer>
-</body>
-</html>
-"""
-
-# ==================== 主构建函数 ====================
-def build():
-    """增量构建过程"""
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    (OUTPUT_DIR / "preprints").mkdir(exist_ok=True)
-
-    # 1. 自动同步 PREPRINTS/images 到 public/preprints/images
-    images_src = PREPRINTS_DIR / "images"
-    images_dst = OUTPUT_DIR / "preprints" / "images"
-    if images_src.exists():
-        if images_dst.exists():
-            shutil.rmtree(images_dst)
-        shutil.copytree(images_src, images_dst)
-
-    papers = []
-    rebuilt_count = 0
-    skipped_count = 0
-
-    if PREPRINTS_DIR.exists():
-        # 支持参数指定单篇构建：python build_academic_pages.py PREPRINTS/DW58553927.md
-        if len(sys.argv) > 1:
-            target_md_files = [Path(p).resolve() for p in sys.argv[1:] if p.endswith('.md')]
-        else:
-            target_md_files = None
-
-        all_md_files = [Path(p) for p in glob.glob(str(PREPRINTS_DIR / "*.md"))]
-        print(f"[INFO] 共检测到 {len(all_md_files)} 篇 Markdown 论文...")
-
-        for md_path in all_md_files:
-            paper_id = md_path.stem
-            out_page = OUTPUT_DIR / "preprints" / f"{paper_id}.html"
-
-            with open(md_path, "r", encoding="utf-8") as f:
-                content = f.read()
-
-            meta, body_text = parse_frontmatter(content)
-            raw_abstract = meta.get("abstract", "")
-            rendered_abstract = render_markdown(raw_abstract) if raw_abstract else ""
-
-            # 判断是否需要重新渲染单页 HTML
-            is_targeted = (target_md_files is not None and md_path in target_md_files)
-            is_incremental = (target_md_files is None and should_build_html(md_path, out_page))
-
-            if is_targeted or is_incremental:
-                body_html = render_markdown(body_text)
-
-                currency_info = {"serial": "N/A", "hash": "N/A"}
-                reg_json = REGISTRY_DIR / f"{paper_id}.json"
-                if reg_json.exists():
-                    with open(reg_json, "r", encoding="utf-8") as rf:
-                        c_data = json.load(rf)
-                        currency_info["serial"] = c_data.get("serial", "N/A")
-                        currency_info["hash"] = c_data.get("hash", "N/A")
-
-                page_html = generate_paper_html(meta, body_html, paper_id, currency_info)
-                with open(out_page, "w", encoding="utf-8") as f:
-                    f.write(page_html)
-                rebuilt_count += 1
-            else:
-                skipped_count += 1
-
-            papers.append({
-                "id": paper_id,
-                "title": meta.get("title", paper_id),
-                "date": str(meta.get("date", datetime.date.today().isoformat())),
-                "abstract": rendered_abstract,
-                "authors": meta.get("authors", meta.get("author", "Anonymous")),
-                "url": f"{SITE_URL}/preprints/{paper_id}.html"
-            })
-
-    print(f"⚡ [增量模式] 重新生成了 {rebuilt_count} 篇 HTML 单页，跳过未修改论文 {skipped_count} 篇。")
-
-    # 按发布日期倒序排列
-    papers.sort(key=lambda x: x["date"], reverse=True)
-
-    # 2. 重新更新首页 index.html
-    index_html = generate_index_html(papers)
-    with open(OUTPUT_DIR / "index.html", "w", encoding="utf-8") as f:
-        f.write(index_html)
-
-    # 3. 重新更新 sitemap.xml
-    urlset = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
-    url_home = ET.SubElement(urlset, "url")
-    ET.SubElement(url_home, "loc").text = f"{SITE_URL}/index.html"
-    for p in papers:
-        url_el = ET.SubElement(urlset, "url")
-        ET.SubElement(url_el, "loc").text = p["url"]
-        ET.SubElement(url_el, "lastmod").text = p["date"]
-    tree = ET.ElementTree(urlset)
-    ET.indent(tree, space="  ")
-    tree.write(OUTPUT_DIR / "sitemap.xml", encoding="utf-8", xml_declaration=True)
-
-    # 4. 重新更新 feed.xml (RSS 2.0)
-    rss = ET.Element("rss", version="2.0")
-    channel = ET.SubElement(rss, "channel")
-    ET.SubElement(channel, "title").text = "Self-Preprint Academic Archive"
-    ET.SubElement(channel, "link").text = SITE_URL
-    ET.SubElement(channel, "description").text = "Decentralized Physical-Anchored Academic Papers"
-    for p in papers:
-        item = ET.SubElement(channel, "item")
-        ET.SubElement(item, "title").text = p["title"]
-        ET.SubElement(item, "link").text = p["url"]
-        ET.SubElement(item, "description").text = p["abstract"]
-        ET.SubElement(item, "pubDate").text = p["date"]
-    rss_tree = ET.ElementTree(rss)
-    ET.indent(rss_tree, space="  ")
-    rss_tree.write(OUTPUT_DIR / "feed.xml", encoding="utf-8", xml_declaration=True)
-
-    print("[SUCCESS] 论文归档 HTML、RSS 及 Sitemap 增量更新已全部完成！")
-
-if __name__ == "__main__":
-    build()
+            <button class="format-btn" data-format="chicago">Chicago
