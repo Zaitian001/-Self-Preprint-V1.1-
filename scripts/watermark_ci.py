@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Self-Preprint V1.2 - Watermark Generator with JSON Proof & Gyroscopic Gui-Ju Anchors (Incremental Optimized)
+Self-Preprint V1.3 - Watermark Generator with JSON Proof & Gyroscopic Gui-Ju Anchors (Incremental Optimized)
 为每篇论文生成防伪水印图，并同时生成 JSON 存证文件。
 支持增量跳过：仅当 .md 源码或 raw 底图内容发生变化、或输出文件缺失时才重新生成水印与存证。
 支持命令行参数：python watermark_ci.py PREPRINTS/xxx.md PREPRINTS/yyy.md
@@ -71,14 +71,16 @@ def save_manifest(manifest):
 
 
 def find_system_font(height):
-    """在 Linux (GitHub Runner) 系统中寻找可用字体，并进行 fallback 降级"""
+    """在 Linux (GitHub Runner) 系统中寻找可用中英文字体，并进行 fallback 降级"""
     font_size = max(12, int(height * 0.04))
 
     linux_fonts = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
     ]
 
@@ -100,7 +102,7 @@ def create_fallback_raw_image(output_path, paper_id, serial):
     width, height = 1200, 600
     image = Image.new("RGB", (width, height), (248, 249, 250))
     draw = ImageDraw.Draw(image)
-    
+
     draw.rectangle([20, 20, width - 20, height - 20], outline=(200, 205, 210), width=3)
     draw.rectangle([30, 30, width - 30, height - 30], outline=(220, 225, 230), width=1)
 
@@ -113,7 +115,7 @@ def create_fallback_raw_image(output_path, paper_id, serial):
     draw.text((60, 60), "SELF-PREPRINT PHYSICAL PROOF OF EXISTENCE", fill=(26, 54, 93), font=font_large)
     draw.text((60, 130), f"Paper ID: {paper_id}", fill=(60, 60, 60), font=font_small)
     draw.text((60, 170), f"Serial: {serial}", fill=(60, 60, 60), font=font_small)
-    
+
     image.save(output_path, "JPEG", quality=90)
     print(f"-> 自动生成占位确权底图: {output_path}")
 
@@ -162,25 +164,31 @@ def apply_watermark(raw_img_path, output_img_path, paper_hash):
     print(f"✓ 成功输出防伪图像: {output_img_path}")
 
 
-def should_regenerate(paper_path: Path, raw_img_path: Path, output_img_path: Path, output_json_path: Path, manifest: dict, paper_id: str) -> bool:
-    """增量校验（基于内容哈希）：输出文件不存在，或源文件/raw底图内容与 Manifest 记录不一致时重新生成"""
+def should_regenerate(
+    paper_path: Path,
+    raw_img_path: Path,
+    output_img_path: Path,
+    output_json_path: Path,
+    manifest: dict,
+    paper_id: str
+) -> bool:
+    """增量校验（基于内容哈希）"""
     if not output_img_path.exists() or not output_json_path.exists():
         return True
-        
+
     current_paper_hash = calculate_sha256(paper_path)
     if not raw_img_path.exists():
-        # 底图不存在，后续需要生成 fallback 图
         return True
-        
+
     current_raw_hash = calculate_sha256(raw_img_path)
-    
+
     record = manifest.get(paper_id, {})
     saved_paper_hash = record.get("paper_sha256")
     saved_raw_hash = record.get("raw_sha256")
-    
+
     if current_paper_hash != saved_paper_hash or current_raw_hash != saved_raw_hash:
         return True
-        
+
     return False
 
 
@@ -196,25 +204,20 @@ def main():
         print(f"未找到 {preprints_dir} 目录，跳过运行。")
         return
 
-    # --- 解析命令行参数 ---
     if len(sys.argv) > 1:
-        # 过滤出传入的 .md 文件，并转为绝对路径
-        target_md_files = [Path(p).resolve() for p in sys.argv[1:] if p.endswith('.md')]
+        target_md_files = [Path(p).resolve() for p in sys.argv[1:] if p.endswith(".md")]
         print(f"🎯 [定向模式] 收到 {len(target_md_files)} 个指定的待处理文件。")
     else:
-        # 未传参数，回退到全量扫描（依然受 Manifest 保护）
-        target_md_files = [preprints_dir / p for p in sorted(os.listdir(preprints_dir)) if p.endswith('.md')]
+        target_md_files = [preprints_dir / p for p in sorted(os.listdir(preprints_dir)) if p.endswith(".md")]
         print(f"🌐 [全量模式] 未指定文件，将扫描 PREPRINTS 目录下的所有论文。")
 
     if not target_md_files:
         print("ℹ️ 没有需要处理的 Markdown 文件，退出。")
         return
 
-    # 加载增量清单
     manifest = load_manifest()
     manifest_updated = False
 
-    # --- 初始化全局物理引擎 ---
     gyro_frame = None
     if GYRO_AVAILABLE:
         try:
@@ -235,15 +238,13 @@ def main():
     skipped_count = 0
 
     for paper_path in target_md_files:
-        # 确保文件存在且是 .md
-        if not paper_path.exists() or paper_path.suffix != '.md':
+        if not paper_path.exists() or paper_path.suffix != ".md":
             print(f"⚠️ 跳过无效文件: {paper_path}")
             continue
 
         paper_id = paper_path.stem
         filename = paper_path.name
-        
-        # 确保只处理 PREPRINTS 目录下的文件
+
         if paper_path.parent != preprints_dir:
             print(f"⚠️ 跳过非 PREPRINTS 目录下的文件: {paper_path}")
             continue
@@ -253,29 +254,24 @@ def main():
         output_img_path = output_dir / f"{paper_id}.jpg"
         output_json_path = output_dir / f"{paper_id}.json"
 
-        # 增量判断
         if not should_regenerate(paper_path, raw_img_path, output_img_path, output_json_path, manifest, paper_id):
             skipped_count += 1
             continue
 
         print(f"\n⚡ 正在处理水印与存证: {filename}")
         rebuilt_count += 1
-        
-        # 1. 检查原始图片是否存在，若不存在则自动生成基础底图
+
         serial = paper_id
         if not os.path.exists(raw_img_path):
             print(f"-> 未找到原始图片 '{raw_img_name}'，自动为其生成确权占位底图...")
             create_fallback_raw_image(raw_img_path, paper_id, serial)
 
-        # 2. 计算最新内容哈希（在底图生成之后计算，确保 raw_hash 有效）
         paper_hash = calculate_sha256(paper_path)
         raw_hash = calculate_sha256(raw_img_path)
         print(f"-> 论文 SHA-256: {paper_hash}")
 
-        # 3. 生成水印图片
         apply_watermark(raw_img_path, output_img_path, paper_hash)
 
-        # 4. 计算陀螺坐标系投影（拓扑坐标与进动角）
         if gyro_frame:
             try:
                 gyro_proj = gyro_frame.project(paper_hash)
@@ -297,7 +293,6 @@ def main():
             origin_coords = [0.0, 0.0, 0.0]
             topological_balance = True
 
-        # 5. 生成规矩道动态几何盐 (Geometric Salt)
         if ENGINE_AVAILABLE and hasattr(ENGINE, "get_geometric_salt"):
             try:
                 geometric_salt = ENGINE.get_geometric_salt(paper_hash, serial)
@@ -309,7 +304,6 @@ def main():
             geometric_salt = hashlib.sha256(f"{paper_hash}:{serial}".encode()).hexdigest()
             zero_energy = True
 
-        # 6. 构建完整的 JSON 存证
         json_data = {
             "paper_id": paper_id,
             "hash": paper_hash,
@@ -334,10 +328,9 @@ def main():
 
         with open(output_json_path, "w", encoding="utf-8") as f:
             json.dump(json_data, f, indent=2, ensure_ascii=False)
-        
+
         print(f"✓ 成功生成存证 JSON: {output_json_path}")
 
-        # 7. 更新 Manifest 记录
         manifest[paper_id] = {
             "paper_sha256": paper_hash,
             "raw_sha256": raw_hash,
