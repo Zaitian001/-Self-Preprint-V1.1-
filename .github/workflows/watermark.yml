@@ -89,7 +89,6 @@ jobs:
       - name: 7. 获取本次 Push 变更的 Markdown 文件列表
         id: changed-files
         run: |
-          # 如果修改了 scripts 或 workflow，则强制全量重编 PDF 以应用新排版引擎
           SCRIPTS_CHANGED=$(git diff --name-only HEAD^ HEAD -- 'scripts/**' '.github/workflows/**' 2>/dev/null || echo "changed")
           if [ -n "$SCRIPTS_CHANGED" ]; then
             echo "检测到构建脚本变更，将触发全量 PDF 重新渲染。"
@@ -119,9 +118,10 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
-          
-          git add CURRENCY_REGISTRY/*.json CURRENCY_REGISTRY/*.jpg CURRENCY_REGISTRY/.watermark_manifest.json
-          
+
+          # 仅提交水印图与 JSON 存证（.watermark_manifest.json 由 actions/cache 管理，不入库）
+          git add CURRENCY_REGISTRY/*.json CURRENCY_REGISTRY/*.jpg
+
           if ! git diff --cached --quiet; then
             git commit -m "chore: auto-generate secured banknote watermark [skip ci]"
             git pull --rebase origin main -X theirs || git rebase --skip
