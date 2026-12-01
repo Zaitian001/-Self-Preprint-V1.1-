@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Self-Preprint Journal-Grade PDF Generator (V2.1‑Lightweight)
+Self-Preprint Journal-Grade PDF Generator (V2.1‑Lightweight FIXED)
+修复点：补充 \usepackage{hyperref}，解决 \hypersetup Undefined control sequence 编译报错
 更新：轻量化PDF：末页存证不再嵌入JPG纸币图像，替换为公开可访问URL链接，减小PDF体积，规避CI图片路径问题
 特性：
 1. 完美支持数学公式及下标中的中文字符渲染（如金、木、水、火、土），自动启用 xeCJK CJKmath=true 并自动包裹裸中文为 \\text{}。
@@ -173,6 +174,7 @@ def load_currency_data(paper_id: str) -> dict:
 def build_latex_header(has_cjk: bool) -> str:
     """
     构建期刊级 XeLaTeX 导言区配置：
+    ✅ 修复：增加 hyperref 宏包，提供 \hypersetup 命令
     - 启用 amsmath, amssymb, amsthm, bm 完整数学宏包
     - 启用 xeCJK 且设置 CJKmath=true，彻底打通数学公式与下标中的中文字体渲染
     - 配置书签超链接、专业页眉页脚、紧凑美观的表格与段落间距
@@ -207,6 +209,7 @@ def build_latex_header(has_cjk: bool) -> str:
 \usepackage{{fancyhdr}}
 \usepackage{{microtype}}
 \usepackage{{url}}
+\usepackage{{hyperref}}
 {cjk_block}
 % 链接与元数据样式（适合电子投稿审阅，不刺眼）
 \hypersetup{{
