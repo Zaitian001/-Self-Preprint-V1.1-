@@ -5,7 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'PREPRINTS/**.md'
-      - 'CURRENCY_REGISTRY/raw/**.jpg' # 如果底图也可能直接修改，加上这个
+      - 'CURRENCY_REGISTRY/raw/**.jpg'
       - 'scripts/**'
       - '.github/workflows/**'
   workflow_dispatch:
@@ -30,12 +30,12 @@ jobs:
       - name: 1. 拉取仓库代码 (获取完整历史)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 
+          fetch-depth: 0
 
       - name: 2. 配置 Node 环境
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # 降回 20 或保持 24 均可，20 更稳定
+          node-version: '20'
 
       - name: 3. 安装 Python 环境
         uses: actions/setup-python@v5
@@ -47,27 +47,28 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyyaml markdown pillow reportlab pypdf numpy
 
-      - name: 5. 安装系统依赖与中英文字体 (含 Pandoc & XeLaTeX)
+      - name: 5. 安装系统依赖与中英文字体 (含 Pandoc & XeLaTeX & xeCJK)
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update -o Acquire::Retries=3
-          
-          # 在安装列表中增加 lmodern 包
           sudo apt-get install -y --no-install-recommends \
             pandoc \
             texlive-xetex \
+            texlive-latex-recommended \
+            texlive-latex-extra \
             texlive-fonts-recommended \
             texlive-plain-generic \
             texlive-lang-chinese \
             fonts-noto-cjk \
+            fonts-noto-core \
             fonts-wqy-zenhei \
-            fonts-wqy-microhei \
             libfontconfig1 \
             lmodern
+          fc-cache -fv
 
       # ============================================================
-      # 🚀 核心增量优化：恢复缓存 & 获取变动文件
+      # 2. 恢复构建缓存 (包含 scripts 哈希防呆)
       # ============================================================
       - name: 6. 恢复构建缓存 (水印、JSON、PDF、HTML及Manifest)
         uses: actions/cache@v4
@@ -77,36 +78,40 @@ jobs:
             CURRENCY_REGISTRY/**.json
             CURRENCY_REGISTRY/.watermark_manifest.json
             public/pdf/**.pdf
-            public/preprints/**.html      # 🚨 新增：缓存所有已生成的论文 HTML
-            public/index.html             # 🚨 新增：缓存首页
-            public/feed.xml               # 🚨 新增：缓存 RSS
-            public/sitemap.xml            # 🚨 新增：缓存 Sitemap
-          key: build-cache-${{ runner.os }}-${{ hashFiles('PREPRINTS/**.md') }}
+            public/preprints/**.html
+            public/index.html
+            public/feed.xml
+            public/sitemap.xml
+          key: build-cache-v2-${{ runner.os }}-${{ hashFiles('PREPRINTS/**.md', 'scripts/**.py') }}
           restore-keys: |
-            build-cache-${{ runner.os }}-
+            build-cache-v2-${{ runner.os }}-
 
       - name: 7. 获取本次 Push 变更的 Markdown 文件列表
         id: changed-files
         run: |
-          # 如果是手动触发(workflow_dispatch)或首次提交，可能没有 HEAD^，做个防呆
-          if git rev-parse HEAD^ >/dev/null 2>&1; then
+          # 如果修改了 scripts 或 workflow，则强制全量重编 PDF 以应用新排版引擎
+          SCRIPTS_CHANGED=$(git diff --name-only HEAD^ HEAD -- 'scripts/**' '.github/workflows/**' 2>/dev/null || echo "changed")
+          if [ -n "$SCRIPTS_CHANGED" ]; then
+            echo "检测到构建脚本变更，将触发全量 PDF 重新渲染。"
+            CHANGED_MD=""
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
             CHANGED_MD=$(git diff --name-only HEAD^ HEAD -- 'PREPRINTS/*.md' | tr '\n' ' ')
           else
             CHANGED_MD=""
           fi
           echo "CHANGED_MD=$CHANGED_MD" >> $GITHUB_ENV
-          echo "本次检测到的变动文件: [$CHANGED_MD]"
+          echo "本次检测到的变动 Markdown 文件: [$CHANGED_MD]"
 
       # ============================================================
       # 阶段一：水印生成与 JSON 存证
       # ============================================================
-      - name: 8. 运行 CI 水印配对脚本 (精准增量)
+      - name: 8. 运行 CI 水印配对脚本
         run: |
           if [ -n "$CHANGED_MD" ]; then
-            echo "执行定向增量生成..."
+            echo "执行定向增量水印生成..."
             python scripts/watermark_ci.py $CHANGED_MD
           else
-            echo "未检测到特定的 MD 变动，执行全量兜底扫描（由 Manifest 进行跳过保护）..."
+            echo "执行全量水印扫描（受 Manifest 哈希保护）..."
             python scripts/watermark_ci.py
           fi
 
@@ -115,34 +120,27 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
           
-          # 只添加你想提交的特定文件
-          git add CURRENCY_REGISTRY/*.json CURRENCY_REGISTRY/*.jpg
+          git add CURRENCY_REGISTRY/*.json CURRENCY_REGISTRY/*.jpg CURRENCY_REGISTRY/.watermark_manifest.json
           
-          # 【终极防呆】检查暂存区（staged）是否有变动。
-          # git diff --cached --quiet 如果有变动返回 1，没有变动返回 0。
-          # 所以我们用 `!` 取反，如果有变动则进入 if 分支。
           if ! git diff --cached --quiet; then
             git commit -m "chore: auto-generate secured banknote watermark [skip ci]"
-            
-            # 拉取远程 main 最新提交并变基，遇到冲突优先保留 CI 生成的版本
             git pull --rebase origin main -X theirs || git rebase --skip
-            
             git push origin main
           else
             echo "没有检测到新生成的水印图片/JSON，跳过提交。"
           fi
 
       # ============================================================
-      # 阶段二：PDF 生成 + 学术网页构建 (注意顺序：先生成 PDF)
+      # 阶段二：期刊级 PDF 生成 + 学术网页构建
       # ============================================================
-      - name: 10. 自动生成学术 PDF（含防伪封面与附录）
+      - name: 10. 自动生成期刊级学术 PDF（首页纯净正文 + 末页单页防伪存证）
         env:
           SITE_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
         run: |
           if [ -n "$CHANGED_MD" ]; then
             python scripts/generate_pdf.py $CHANGED_MD
           else
-            python scripts/generate_pdf.py
+            python scripts/generate_pdf.py --force
           fi
 
       - name: 10.5 上传生成的 PDF 到 GitHub Actions Artifacts
@@ -153,7 +151,7 @@ jobs:
           path: public/pdf/
           retention-days: 30
 
-      - name: 11. 构建学术 HTML 与 RSS/Sitemap 索引 (必须在 PDF 之后)
+      - name: 11. 构建学术 HTML 与 RSS/Sitemap 索引
         env:
           SITE_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
         run: |
@@ -169,20 +167,17 @@ jobs:
       - name: 12. 验证多平台时空因果性与防篡改审计
         run: |
           if [ -f "scripts/verify_time_anchor.py" ]; then
-            # 注意：请确保你的 verify_time_anchor.py 已经加上了时钟宽容度补丁
             python scripts/verify_time_anchor.py --auto-git
           fi
-        # 这里去掉了 continue-on-error: true，一旦防篡改失败，直接阻断部署！
         continue-on-error: false
 
       # ============================================================
       # 阶段四：部署至 GitHub Pages
       # ============================================================
       - name: 13. 部署所有产物到 GitHub Pages (gh-pages 分支)
-        uses: peaceiris/actions-gh-pages@v4  # 建议升级到 v4
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./public
           publish_branch: gh-pages
-          keep_files: true   # 【关键】保留 gh-pages 分支上已有的历史文件
-          # force_orphan: true # 【关键】请务必删除或注释掉这一行
+          keep_files: true
