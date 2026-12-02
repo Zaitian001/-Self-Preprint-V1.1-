@@ -232,15 +232,8 @@ def build_latex_header(has_cjk: bool) -> str:
 }{}
 """
 
-    return rf"""
-\usepackage{{amsmath, amssymb, amsthm, bm, mathtools}}
-\usepackage{{booktabs, array, longtable, tabularx}}
-\usepackage{{graphicx, float, caption}}
-\usepackage{{xcolor}}
-\usepackage{{fancyhdr}}
-\usepackage{{microtype}}
-{cjk_block}
-    # --- 在导言区设置支持古希腊语的主字体 ---
+    # ================= 关键修改开始 =================
+    # 将古希腊语字体块定义放在 return 外面
     greek_font_block = r"""
 % 设置支持古希腊语的主字体
 \IfFontExistsTF{Noto Serif}{
@@ -258,6 +251,18 @@ def build_latex_header(has_cjk: bool) -> str:
   }
 }
 """
+    # ================= 关键修改结束 =================
+
+    # 在 return 中安全地引用 {greek_font_block}
+    return rf"""
+\usepackage{{amsmath, amssymb, amsthm, bm, mathtools}}
+\usepackage{{booktabs, array, longtable, tabularx}}
+\usepackage{{graphicx, float, caption}}
+\usepackage{{xcolor}}
+\usepackage{{fancyhdr}}
+\usepackage{{microtype}}
+{cjk_block}
+{greek_font_block}  <-- 注意这里，直接引用变量
 \usepackage{{hyperref}}
 
 \hypersetup{{
