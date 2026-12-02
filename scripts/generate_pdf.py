@@ -2,15 +2,12 @@
 # -*- coding: utf-8 -*-
 
 """
-Self-Preprint Journal-Grade Lightweight PDF Generator (V2.3)
+Self-Preprint Journal-Grade Lightweight PDF Generator (V2.4)
 特性：
 1. 完美支持数学公式及下标中的中文字符渲染（如金、木、水、火、土），自动启用 xeCJK CJKmath=true 并自动包裹裸中文为 \\text{}。
-2. 期刊投稿级排版：第 1 页直接为标题、作者与正文，无冗余前置封面与破坏版面的全局目录。
-3. 轻量化末页单页存证：不嵌入大体积纸币图像，改为提供纸币水印图像与存证 JSON 的 GitHub 仓库直链及 SHA-256 哈希，大幅减小 PDF 体积。
-4. 支持命令行参数：
-   - 指定单个或多个 .md 文件：python scripts/generate_pdf.py PREPRINTS/DW58553921.md
-   - --force：强制重新编译所有 PDF（忽略时间戳缓存）
-   - --no-proof：生成纯正文期刊投稿版（不附加末页存证）
+2. 彻底修复 XeLaTeX 下 \\boldsymbol / \\bm 展开 \\mitGamma / \\mitsigma / \\mitbeta / \\mitepsilon / \\mitlambda / \\mitchi 引发的 "! Improper alphabetic constant." 报错。
+3. 期刊投稿级排版：第 1 页直接为标题、作者与正文，无冗余前置封面与破坏版面的全局目录。
+4. 轻量化末页单页存证：不嵌入大体积纸币图像，改为提供纸币水印图像与存证 JSON 的 GitHub 仓库直链及 SHA-256 哈希。
 """
 
 import os
@@ -126,9 +123,9 @@ def wrap_cjk_in_math_segment(math_str: str) -> str:
 def sanitize_latex_math(md_body: str) -> str:
     """
     全面清洗 Markdown 中的 LaTeX 公式：
-    1. 将含有 \\tag{N} 的 $$ ... $$ 替换为 \\begin{equation} ... \\end{equation}，避免 XeLaTeX 报错。
-    2. 对行间公式与行内公式内部的所有裸中文字符自动添加 \\text{} 包裹。
-    3. 清理正文中可能残留的 Emoji 字符，防止期刊排版出现缺字警告。
+    1. 清理正文中可能残留的 Emoji 字符，防止期刊排版出现缺字警告。
+    2. 将含有 \\tag{N} 的 $$ ... $$ 替换为 \\begin{equation} ... \\end{equation}。
+    3. 对行间公式与行内公式内部的所有裸中文字符自动添加 \\text{} 包裹。
     """
     md_body = md_body.replace("🛡️", "").replace("📄", "").replace("✅", "")
 
@@ -199,7 +196,11 @@ def load_currency_data(paper_id: str) -> dict:
 
 
 def build_latex_header(has_cjk: bool) -> str:
-    """构建期刊级 XeLaTeX 导言区配置（含 hyperref 与 xeCJK）"""
+    """
+    构建期刊级 XeLaTeX 导言区配置：
+    - 避免加载易与 xeCJK 冲突的 bm 宏包，改用安全的自定义粗体数学宏 \\boldsymbol / \\bm，
+      彻底消除 "! Improper alphabetic constant. <to be read again> \\mitGamma / \\mitsigma ..." 报错。
+    """
     cjk_block = r"""
 \usepackage{xeCJK}
 \xeCJKsetup{CJKmath=true}
@@ -239,8 +240,25 @@ def build_latex_header(has_cjk: bool) -> str:
 }
 """
 
+    # 安全的粗体数学宏：兼容 \boldsymbol{...}、\boldsymbol\alpha、\bm{...}、\bm\lambda，避免 bm 宏包 \mit* 报错
+    safe_bold_math = r"""
+\makeatletter
+\newcommand{\zaitian@boldmath}[1]{%
+  \ifmmode
+    \mathbf{#1}%
+  \else
+    {\bfseries #1}%
+  \fi
+}
+\let\boldsymbol\relax
+\let\bm\relax
+\DeclareRobustCommand{\boldsymbol}[1]{\zaitian@boldmath{#1}}
+\DeclareRobustCommand{\bm}[1]{\zaitian@boldmath{#1}}
+\makeatother
+"""
+
     return rf"""
-\usepackage{{amsmath, amssymb, amsthm, bm, mathtools}}
+\usepackage{{amsmath, amssymb, amsthm, mathtools}}
 \usepackage{{booktabs, array, longtable, tabularx}}
 \usepackage{{graphicx, float, caption}}
 \usepackage{{xcolor}}
@@ -248,6 +266,7 @@ def build_latex_header(has_cjk: bool) -> str:
 \usepackage{{microtype}}
 {cjk_block}
 {greek_font_block}
+{safe_bold_math}
 \usepackage{{hyperref}}
 
 \hypersetup{{
