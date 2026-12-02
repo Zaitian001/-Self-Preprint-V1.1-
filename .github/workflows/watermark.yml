@@ -82,9 +82,9 @@ jobs:
             public/index.html
             public/feed.xml
             public/sitemap.xml
-          key: build-cache-v2-${{ runner.os }}-${{ hashFiles('PREPRINTS/**.md', 'scripts/**.py') }}
+          key: build-cache-v3-${{ runner.os }}-${{ hashFiles('PREPRINTS/**.md', 'scripts/**.py') }}
           restore-keys: |
-            build-cache-v2-${{ runner.os }}-
+            build-cache-v3-${{ runner.os }}-
 
       - name: 7. 获取本次 Push 变更的 Markdown 文件列表
         id: changed-files
@@ -119,7 +119,7 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
 
-          # 只提交水印图与 JSON 存证，不要把 .gitignore 忽略的 .watermark_manifest.json 放进来
+          # 只提交水印图与 JSON 存证（.watermark_manifest.json 由 actions/cache 管理，不入库）
           git add CURRENCY_REGISTRY/*.json CURRENCY_REGISTRY/*.jpg
 
           if ! git diff --cached --quiet; then
@@ -131,11 +131,12 @@ jobs:
           fi
 
       # ============================================================
-      # 阶段二：期刊级 PDF 生成 + 学术网页构建
+      # 阶段二：轻量化期刊级 PDF 生成 + 学术网页构建
       # ============================================================
-      - name: 10. 自动生成期刊级学术 PDF（首页纯净正文 + 末页单页防伪存证）
+      - name: 10. 自动生成轻量化期刊级学术 PDF（首页纯净正文 + 末页纯文本防伪存证）
         env:
           SITE_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          REPO_URL: "${{ github.server_url }}/${{ github.repository }}"
         run: |
           if [ -n "$CHANGED_MD" ]; then
             python scripts/generate_pdf.py $CHANGED_MD
@@ -154,6 +155,7 @@ jobs:
       - name: 11. 构建学术 HTML 与 RSS/Sitemap 索引
         env:
           SITE_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          REPO_URL: "${{ github.server_url }}/${{ github.repository }}"
         run: |
           if [ -n "$CHANGED_MD" ]; then
             python scripts/build_academic_pages.py $CHANGED_MD
