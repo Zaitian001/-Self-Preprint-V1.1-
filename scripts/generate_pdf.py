@@ -237,6 +237,9 @@ def build_latex_header(has_cjk: bool) -> str:
 \usepackage{{microtype}}
 {cjk_block}
 
+% [FIX] 显式加载 hyperref，确保其命令 \hypersetup 与末页存证页的 \url 可用
+\usepackage{{hyperref}}
+
 \hypersetup{{
   colorlinks=true,
   linkcolor=blue!60!black,
