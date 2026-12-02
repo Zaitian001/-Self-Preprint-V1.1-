@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Self-Preprint V1.2 - Lilian Weng Style Minimal Academic Archive Generator (Incremental Support)
+Self-Preprint V1.3 - Lilian Weng Style Minimal Academic Archive Generator (Incremental Support)
 自动读取 PREPRINTS/*.md，增量渲染极简学术归档单页 HTML，更新 index.html、RSS 及 Sitemap。
 支持 PREPRINTS/images 插图自动增量同步。
 """
@@ -32,7 +32,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 PREPRINTS_DIR = BASE_DIR / "PREPRINTS"
 REGISTRY_DIR = BASE_DIR / "CURRENCY_REGISTRY"
 OUTPUT_DIR = BASE_DIR / "public"
-SITE_URL = os.getenv("SITE_URL", "https://your-username.github.io/your-repo").rstrip("/")
+SITE_URL = os.getenv("SITE_URL", "https://Zaitian001.github.io/-Self-Preprint-V1.1-").rstrip("/")
+REPO_URL = os.getenv("REPO_URL", "https://github.com/Zaitian001/-Self-Preprint-V1.1-").rstrip("/")
 
 # ==================== 工具函数 ====================
 def parse_frontmatter(content: str):
@@ -490,114 +491,3 @@ def generate_paper_html(meta: dict, body_html: str, paper_id: str, currency_data
     
     if isinstance(authors_raw, list):
         authors_list = [str(a).strip() for a in authors_raw]
-        authors_str = ", ".join(authors_list)
-        bibtex_authors = " and ".join(authors_list)
-    else:
-        authors_str = str(authors_raw).strip()
-        authors_list = [a.strip() for a in authors_str.split(",") if a.strip()]
-        bibtex_authors = " and ".join(authors_list) if len(authors_list) > 1 else authors_str
-
-    date_str = str(meta.get("date", datetime.date.today().isoformat()))
-    year_match = re.search(r'\b(19|20)\d{2}\b', date_str)
-    year_str = year_match.group(0) if year_match else str(datetime.date.today().year)
-
-    raw_abstract = meta.get("abstract", "")
-    abstract_html = render_markdown(raw_abstract) if raw_abstract else ""
-
-    pdf_filename = meta.get("pdf", f"{paper_id}.pdf")
-    has_pdf = (BASE_DIR / "public" / "pdf" / pdf_filename).exists()
-
-    highwire_tags = [
-        f'<meta name="citation_title" content="{title}">',
-        f'<meta name="citation_publication_date" content="{date_str.replace("-", "/")}">',
-        f'<meta name="citation_fulltext_html_url" content="{SITE_URL}/preprints/{paper_id}.html">',
-        f'<meta name="citation_journal_title" content="Self-Preprint Archive">'
-    ]
-    if has_pdf:
-        highwire_tags.append(f'<meta name="citation_pdf_url" content="{SITE_URL}/pdf/{pdf_filename}">')
-
-    for author in authors_list:
-        highwire_tags.append(f'<meta name="citation_author" content="{author}">')
-    highwire_meta_str = "\n    ".join(highwire_tags)
-
-    serial = currency_data.get("serial", "N/A")
-    currency_hash = currency_data.get("hash", "N/A")
-    gyro_str = ""
-    try:
-        from core.observer_frame import GyroscopicObserverFrame
-        frame = GyroscopicObserverFrame(genesis_commit="main", secret_seed="Self-Preprint-V1.2")
-        target_hash = currency_hash if currency_hash != "N/A" else paper_id
-        gyro_proj = frame.project(target_hash)
-        coords = gyro_proj["coordinates"]
-        prec_deg = gyro_proj["precession_angle_deg"]
-        gyro_str = f"<br/>🌀 <strong>Gyroscopic Vector</strong>: <code>({coords['x']}, {coords['y']}, {coords['z']})</code> | Precession: <code>{prec_deg}°</code>"
-    except Exception:
-        pass
-
-    anchor_html = f"""
-    <div class="anchor-box">
-        🛡️ <strong>Physical Proof of Existence</strong> | Banknote Serial: <code>{serial}</code>{gyro_str}
-        <div class="anchor-hash">SHA-256 Hash: {currency_hash}</div>
-    </div>
-    """
-
-    pdf_link = f' · <a href="../pdf/{pdf_filename}" target="_blank">PDF</a>' if has_pdf else ''
-
-    citation_data = {
-        "apa": f"{authors_str} ({year_str}). {title}. Self-Preprint Archive. {SITE_URL}/preprints/{paper_id}.html",
-        "mla": f"{authors_str}. \"{title}.\" Self-Preprint Archive, {year_str}, {SITE_URL}/preprints/{paper_id}.html.",
-        "chicago": f"{authors_str}. \"{title}.\" Self-Preprint Archive. Accessed {datetime.date.today().strftime('%B %d, %Y')}. {SITE_URL}/preprints/{paper_id}.html.",
-        "bibtex": f"""@article{{selfpreprint_{paper_id},
-  author = {{{bibtex_authors}}},
-  title = {{{title}}},
-  journal = {{Self-Preprint Archive}},
-  year = {{{year_str}}},
-  url = {{{SITE_URL}/preprints/{paper_id}.html}}
-}}"""
-    }
-    citation_json = json.dumps(citation_data)
-
-    abstract_block = f'<blockquote style="font-family: var(--font-serif); background:#fdfdfd; padding:0.8rem 1.2rem; border-left:3px solid #ccc; margin: 1.5rem 0;">{abstract_html}</blockquote>' if abstract_html else ''
-
-    html_template = f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title} - Self-Preprint Archive</title>
-    {highwire_meta_str}
-    <style>{CSS_STYLE}</style>
-    {MATHJAX_SCRIPT}
-</head>
-<body>
-    <header class="site-header">
-        <nav>
-            <a href="../index.html">← Archives</a>
-            <a href="../feed.xml">RSS</a>
-        </nav>
-    </header>
-
-    <article>
-        <h1 class="paper-title">{title}</h1>
-        <div class="paper-meta">
-            By <strong>{authors_str}</strong> · Published on {date_str}{pdf_link}
-        </div>
-
-        {anchor_html}
-
-        {abstract_block}
-
-        <div class="paper-body">
-            {body_html}
-        </div>
-    </article>
-
-    <div class="citation-toggle">
-        <span class="cite-label">📚 Cite this paper</span>
-        <span class="cite-arrow">▾</span>
-    </div>
-    <div class="citation-panel" id="citationPanel">
-        <div class="citation-format-selector">
-            <button class="format-btn active" data-format="apa">APA</button>
-            <button class="format-btn" data-format="mla">MLA</button>
-            <button class="format-btn" data-format="chicago">Chicago
