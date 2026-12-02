@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Self-Preprint Journal-Grade Lightweight PDF Generator (V2.2)
+Self-Preprint Journal-Grade Lightweight PDF Generator (V2.3)
 特性：
 1. 完美支持数学公式及下标中的中文字符渲染（如金、木、水、火、土），自动启用 xeCJK CJKmath=true 并自动包裹裸中文为 \\text{}。
 2. 期刊投稿级排版：第 1 页直接为标题、作者与正文，无冗余前置封面与破坏版面的全局目录。
@@ -129,17 +129,8 @@ def sanitize_latex_math(md_body: str) -> str:
     1. 将含有 \\tag{N} 的 $$ ... $$ 替换为 \\begin{equation} ... \\end{equation}，避免 XeLaTeX 报错。
     2. 对行间公式与行内公式内部的所有裸中文字符自动添加 \\text{} 包裹。
     3. 清理正文中可能残留的 Emoji 字符，防止期刊排版出现缺字警告。
-    4. 修复 XeLaTeX 下 \\boldsymbol 和 \\bm 处理希腊字母时的报错。
     """
     md_body = md_body.replace("🛡️", "").replace("📄", "").replace("✅", "")
-
-    # --- 修复代码：将 \boldsymbol 和 \bm 统一替换为 \symbfit ---
-    md_body = re.sub(r"\\boldsymbol\s*\{", r"\\symbfit{", md_body)  # 处理 \boldsymbol{\Gamma}
-    md_body = re.sub(r"\\boldsymbol\s*\\", r"\\symbfit\\", md_body) # 处理 \boldsymbol\Gamma
-    
-    md_body = re.sub(r"\\bm\s*\{", r"\\symbfit{", md_body)          # 处理 \bm{\lambda}
-    md_body = re.sub(r"\\bm\s*\\", r"\\symbfit\\", md_body)         # 处理 \bm\lambda
-    # -----------------------------------------------
 
     def replace_double_dollar(match):
         eq_content = wrap_cjk_in_math_segment(match.group(1).strip())
@@ -180,7 +171,7 @@ def sanitize_latex_math(md_body: str) -> str:
     text = re.sub(r"\\\((.*?)\\\)", replace_paren_math, text, flags=re.DOTALL)
 
     return text
-   
+
 
 def strip_duplicate_leading_title(body: str, title: str) -> str:
     """避免 Pandoc 渲染标题后正文第一行再重复打印一遍大标题"""
@@ -232,10 +223,7 @@ def build_latex_header(has_cjk: bool) -> str:
 }{}
 """
 
-    # ================= 关键修改开始 =================
-    # 将古希腊语字体块定义放在 return 外面
     greek_font_block = r"""
-% 设置支持古希腊语的主字体
 \IfFontExistsTF{Noto Serif}{
   \setmainfont{Noto Serif}[Script=Greek]
 }{
@@ -245,15 +233,12 @@ def build_latex_header(has_cjk: bool) -> str:
     \IfFontExistsTF{DejaVu Serif}{
       \setmainfont{DejaVu Serif}[Script=Greek]
     }{
-      % 最后的回退选项，如果以上字体都不存在
       \setmainfont{FreeSerif}[Script=Greek]
     }
   }
 }
 """
-    # ================= 关键修改结束 =================
 
-    # 在 return 中安全地引用 {greek_font_block}
     return rf"""
 \usepackage{{amsmath, amssymb, amsthm, bm, mathtools}}
 \usepackage{{booktabs, array, longtable, tabularx}}
@@ -262,7 +247,7 @@ def build_latex_header(has_cjk: bool) -> str:
 \usepackage{{fancyhdr}}
 \usepackage{{microtype}}
 {cjk_block}
-{greek_font_block}  <-- 注意这里，直接引用变量
+{greek_font_block}
 \usepackage{{hyperref}}
 
 \hypersetup{{
