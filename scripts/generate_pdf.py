@@ -209,6 +209,25 @@ def load_currency_data(paper_id: str) -> dict:
 
 def build_latex_header(has_cjk: bool) -> str:
     """构建期刊级 XeLaTeX 导言区配置（含 hyperref 与 xeCJK）"""
+       # --- 在导言区设置支持古希腊语的主字体 ---
+    greek_font_block = r"""
+% 设置支持古希腊语的主字体
+\IfFontExistsTF{Noto Serif}{
+  \setmainfont{Noto Serif}[Script=Greek]
+}{
+  \IfFontExistsTF{Liberation Serif}{
+    \setmainfont{Liberation Serif}[Script=Greek]
+  }{
+    \IfFontExistsTF{DejaVu Serif}{
+      \setmainfont{DejaVu Serif}[Script=Greek]
+    }{
+      % 最后的回退选项，如果以上字体都不存在
+      \setmainfont{FreeSerif}[Script=Greek]
+    }
+  }
+}
+"""
+   
     cjk_block = r"""
 \usepackage{xeCJK}
 \xeCJKsetup{CJKmath=true}
