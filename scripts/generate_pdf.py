@@ -129,13 +129,16 @@ def sanitize_latex_math(md_body: str) -> str:
     1. 将含有 \\tag{N} 的 $$ ... $$ 替换为 \\begin{equation} ... \\end{equation}，避免 XeLaTeX 报错。
     2. 对行间公式与行内公式内部的所有裸中文字符自动添加 \\text{} 包裹。
     3. 清理正文中可能残留的 Emoji 字符，防止期刊排版出现缺字警告。
-    4. 修复 XeLaTeX 下 \\boldsymbol 处理希腊字母时的报错。
+    4. 修复 XeLaTeX 下 \\boldsymbol 和 \\bm 处理希腊字母时的报错。
     """
     md_body = md_body.replace("🛡️", "").replace("📄", "").replace("✅", "")
 
-    # --- 新增的修复代码：替换 \boldsymbol 为 \bm ---
-    md_body = re.sub(r"\\boldsymbol\s*\{", r"\\bm{", md_body)  # 处理 \boldsymbol{\Gamma}
-    md_body = re.sub(r"\\boldsymbol\s*\\", r"\\bm\\", md_body) # 处理 \boldsymbol\Gamma
+    # --- 修复代码：将 \boldsymbol 和 \bm 统一替换为 \symbfit ---
+    md_body = re.sub(r"\\boldsymbol\s*\{", r"\\symbfit{", md_body)  # 处理 \boldsymbol{\Gamma}
+    md_body = re.sub(r"\\boldsymbol\s*\\", r"\\symbfit\\", md_body) # 处理 \boldsymbol\Gamma
+    
+    md_body = re.sub(r"\\bm\s*\{", r"\\symbfit{", md_body)          # 处理 \bm{\lambda}
+    md_body = re.sub(r"\\bm\s*\\", r"\\symbfit\\", md_body)         # 处理 \bm\lambda
     # -----------------------------------------------
 
     def replace_double_dollar(match):
