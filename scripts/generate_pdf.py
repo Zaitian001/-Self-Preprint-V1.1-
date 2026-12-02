@@ -132,6 +132,9 @@ def sanitize_latex_math(md_body: str) -> str:
     """
     md_body = md_body.replace("🛡️", "").replace("📄", "").replace("✅", "")
 
+    text = re.sub(r"\\boldsymbol\s*\{", r"\\bm{", text)  # 处理 \boldsymbol{\Gamma}
+    text = re.sub(r"\\boldsymbol\s*\\", r"\\bm\\", text)   # 处理 \boldsymbol\Gamma
+
     def replace_double_dollar(match):
         eq_content = wrap_cjk_in_math_segment(match.group(1).strip())
         if r"\tag" in eq_content:
